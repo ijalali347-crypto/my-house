@@ -1,5 +1,6 @@
 /* Interior presentation and eye-level navigation. */
 let walking=false,walkYaw=0,walkPitch=0,walkFrame=0,walkLast=0,lookDrag=null;
+let touring=false,tourFrame=0,tourStart=0,tourRooms=[];
 const held=new Set();
 const interiorPresets={
  warm:{wall:'#f2efe8',floor:'#c6a374',fabric:'#c9bca8',wood:'#805d3e'},
@@ -75,6 +76,7 @@ function stopWalking(){
  $('walk-toggle').textContent='Walk inside';$('walk-controls').hidden=true;
 }
 function startWalking(){
+ if(touring)stopTour();
  cancelAnimationFrame(walkFrame);held.clear();
  if(!is3)tab(3);if(!renderer)return;
  viewFloors='active';$('floor-view').value='active';build();
@@ -98,7 +100,7 @@ function walkTick(time){
  setWalkCamera();walkFrame=requestAnimationFrame(walkTick);
 }
 $('walk-toggle').onclick=()=>walking?stopWalking():startWalking();
-$('interior-room').onchange=()=>{if(walking)startWalking();else if($('interior-room').value){if(!is3)tab(3);if(!renderer)return;const r=rooms.find(r=>r.id===Number($('interior-room').value));viewFloors='active';$('floor-view').value='active';build();controls.target.set(r.x+r.w/2,.8,r.y+r.l/2);cam.position.set(r.x+r.w/2,r.l*.7+2,r.y+r.l+2);controls.update();}};
+$('interior-room').onchange=()=>{if(touring)stopTour();if(walking)startWalking();else if($('interior-room').value){if(!is3)tab(3);if(!renderer)return;const r=rooms.find(r=>r.id===Number($('interior-room').value));viewFloors='active';$('floor-view').value='active';build();controls.target.set(r.x+r.w/2,.8,r.y+r.l/2);cam.position.set(r.x+r.w/2,r.l*.7+2,r.y+r.l+2);controls.update();}};
 const walkKeys={w:'forward',arrowup:'forward',s:'back',arrowdown:'back',a:'left',arrowleft:'left',d:'right',arrowright:'right'};
 addEventListener('keydown',e=>{if(!walking||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='Escape'){stopWalking();return;}const action=walkKeys[e.key.toLowerCase()];if(action){e.preventDefault();held.add(action);}});
 addEventListener('keyup',e=>{const action=walkKeys[e.key.toLowerCase()];if(action)held.delete(action);});
@@ -111,14 +113,41 @@ document.querySelectorAll('[data-walk]').forEach(button=>{
 $('v3').addEventListener('pointerdown',e=>{if(!walking)return;e.preventDefault();lookDrag={x:e.clientX,y:e.clientY,id:e.pointerId};$('v3').setPointerCapture(e.pointerId);});
 $('v3').addEventListener('pointermove',e=>{if(!walking||!lookDrag||e.pointerId!==lookDrag.id)return;walkYaw-=(e.clientX-lookDrag.x)*.005;walkPitch=cl(walkPitch-(e.clientY-lookDrag.y)*.005,-1.1,1.1);lookDrag={x:e.clientX,y:e.clientY,id:e.pointerId};setWalkCamera();});
 ['pointerup','pointercancel','lostpointercapture'].forEach(type=>$('v3').addEventListener(type,()=>lookDrag=null));
+function stopTour(){
+ touring=false;cancelAnimationFrame(tourFrame);tourFrame=0;
+ $('tour-toggle').textContent='▶ Play room tour';$('tour-toggle').setAttribute('aria-pressed','false');
+ if(controls){controls.enabled=true;controls.target.set(cam.position.x,Math.max(.5,cam.position.y-.5),cam.position.z-2);controls.update();}
+ $('interior-help').textContent='Tour stopped. Play again or walk inside to explore your design.';
+}
+function startTour(){
+ if(walking)stopWalking();
+ if(!is3)tab(3);if(!renderer)return;
+ tourRooms=rooms.filter(r=>r.t!=='garden' && PlotGeometry.contains(PlotGeometry.points(plotVertices),{x:r.x+r.w/2,y:r.y+r.l/2}));
+ if(!tourRooms.length){message('Add a room inside the plot to play a tour.');return;}
+ viewFloors='active';$('floor-view').value='active';build();
+ controls.enabled=false;cam.fov=68;cam.updateProjectionMatrix();touring=true;tourStart=0;
+ $('tour-toggle').textContent='■ Stop tour';$('tour-toggle').setAttribute('aria-pressed','true');
+ $('interior-help').textContent='Playing your selected floor: a moving 3D view of each room. Rooms change automatically.';
+ tourFrame=requestAnimationFrame(tourTick);
+}
+function tourTick(time){
+ if(!touring)return;if(!tourStart)tourStart=time;
+ const duration=9000,elapsed=time-tourStart,index=Math.floor(elapsed/duration)%tourRooms.length,t=(elapsed%duration)/duration,r=tourRooms[index];
+ const x=r.x+r.w/2,z=r.y+r.l/2,angle=-Math.PI*.75+t*Math.PI*1.5;
+ cam.position.set(x,Math.min(1.6,floorHeight-.3),z);
+ cam.lookAt(x+Math.sin(angle)*4,cam.position.y-.35,z-Math.cos(angle)*4);render();
+ $('interior-help').textContent='Room tour: '+(RT[r.t]?.n||'Room')+' ('+(index+1)+' of '+tourRooms.length+'). Stop the tour to edit or walk inside.';
+ tourFrame=requestAnimationFrame(tourTick);
+}
+$('tour-toggle').onclick=()=>touring?stopTour():startTour();
 const presentationTab=tab;
-tab=function(v){if(walking)stopWalking();if(cam){cam.fov=45;cam.updateProjectionMatrix();}presentationTab(v);$('interior-view-controls').hidden=v!==3;};
+tab=function(v){if(touring)stopTour();if(walking)stopWalking();if(cam){cam.fov=45;cam.updateProjectionMatrix();}presentationTab(v);$('interior-view-controls').hidden=v!==3;};
 $('t2').onclick=()=>tab(2);$('t3').onclick=()=>tab(3);
 const presentationFit=fitView;
-fitView=function(){if(walking)stopWalking();if(cam){cam.fov=45;cam.updateProjectionMatrix();}presentationFit();};
+fitView=function(){if(touring)stopTour();if(walking)stopWalking();if(cam){cam.fov=45;cam.updateProjectionMatrix();}presentationFit();};
 $('fit-view').onclick=()=>{if(!is3)tab(3);fitView();};
-$('floor-select').addEventListener('change',()=>{if(walking)startWalking();});
-$('floor-view').addEventListener('change',()=>{if(walking)stopWalking();});
+$('floor-select').addEventListener('change',()=>{if(touring)stopTour();if(walking)startWalking();});
+$('floor-view').addEventListener('change',()=>{if(touring)stopTour();if(walking)stopWalking();});
 $('full-view').onclick=async()=>{
  const stage=document.querySelector('.stage');
  try{if(!is3)tab(3);if(document.fullscreenElement)await document.exitFullscreen();else await stage.requestFullscreen();}catch{message('Full-screen is unavailable in this browser.');}

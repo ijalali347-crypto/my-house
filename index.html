@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <main>
@@ -32,8 +32,8 @@
 <p id="tool-help" class="hint" role="status">Select a room or furniture to edit it.</p>
 <svg id="plan" aria-label="House plan editor"></svg>
         <div id="interior-view-controls" hidden>
-<div class="row"><label>Interior room<select id="interior-room"><option value="">Choose a room</option></select></label><button id="walk-toggle">Walk inside</button><button id="full-view">Full screen</button><button id="save-interior-image">Download view</button></div>
-<p id="interior-help" class="hint">Orbit to see the furnished home, or walk inside at eye level. Download view saves your actual design as a PNG.</p>
+<div class="row"><label>Interior room<select id="interior-room"><option value="">Choose a room</option></select></label><button id="walk-toggle">Walk inside</button><button id="tour-toggle" aria-pressed="false">▶ Play room tour</button><button id="full-view">Full screen</button><button id="save-interior-image">Download view</button></div>
+<p id="interior-help" class="hint">Play a moving tour of your current floor, or walk inside at eye level. The tour shows your 3D design, not photorealistic video. Download view saves a PNG.</p>
 <div id="walk-controls" class="row" hidden aria-label="Walkthrough movement"><button data-walk="forward" aria-label="Move forward">Forward</button><button data-walk="left" aria-label="Move left">Left</button><button data-walk="back" aria-label="Move backward">Back</button><button data-walk="right" aria-label="Move right">Right</button></div>
 </div><div id="v3" aria-label="3D house view"></div>
       </div>
@@ -68,10 +68,10 @@
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="app.js?v=5" defer></script>
-<script src="geometry.js?v=5" defer></script>
-<script src="designer.js?v=5" defer></script>
-<script src="pwa.js?v=5" defer></script>
-<script src="interior.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
+<script src="geometry.js?v=6" defer></script>
+<script src="designer.js?v=6" defer></script>
+<script src="pwa.js?v=6" defer></script>
+<script src="interior.js?v=6" defer></script>
 </body>
 </html>
