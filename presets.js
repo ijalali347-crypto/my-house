@@ -1,4 +1,5 @@
-/* Pakistan plot presets: 1 Marla to 10 Kanal, custom size, corner plots, auto 3D. v7 */
+/* Pakistan plot presets: 1 Marla to 10 Kanal, custom size, corner plots, auto 3D.
+   v8: adds the special "6 Brothers · 1 Kanal" preset. */
 (function () {
   'use strict';
   var FT = 0.3048;                 /* 1 foot in metres */
@@ -153,7 +154,101 @@
     return { PL: { w: w, l: l }, plot: plot, floors: floors };
   }
 
-  var api = { FT: FT, MARLA_SQFT: MARLA_SQFT, PRESETS: PRESETS, areas: areas, presetDims: presetDims, plotPolygon: plotPolygon, generateDesign: generateDesign };
+  /* Special preset: 6 brothers, 1 Kanal, fixed 50 x 90 ft (DHA 1 Kanal, the
+     revised plan shown to the owner). Fixed on purpose: it does NOT follow the
+     Marla-standard selector, so the layout always matches that 50 x 90 plan.
+     3 floors, 2 separate units per floor (Brother 1..6), each unit with
+     2 bedrooms, living/TV lounge, own kitchen and own washroom, around a
+     shared central staircase/hall with a separate entrance door per unit.
+     Ground floor: building pushed back, garden on the left side only, car
+     porch + main car gate front-right, separate pedestrian door beside it,
+     privacy wall all around. Room objects carry a `unit` tag ("Brother 1"
+     etc.) for identification; the app still displays rooms by type name
+     (Bedroom, Kitchen, ...) because it has no custom room-name field. */
+  function generateSixBrothersDesign() {
+    var w = round2(50 * FT), l = round2(90 * FT), id = 1;
+    var plot = plotPolygon(w, l, false);
+    var frontDepth = 8;                       /* deep front yard: more garden */
+    var bx0 = 0.3, bx1 = w - 0.3, by0 = 0.3, by1 = l - frontDepth;
+    var hallW = 2.4, hallX = round2((w - hallW) / 2), unitW = round2(hallX - bx0);
+    /* Room rows from back (y small) to front: 2 bedrooms, kitchen+washroom, living. */
+    var bedD = 5.3, wetD = 3.8;
+    var livingY = round2(by0 + bedD * 2 + wetD), livingD = round2(by1 - livingY);
+
+    function makeRoom(t, x, y, rw, rl, unit) {
+      var s = ROOM_STYLE[t] || ROOM_STYLE.hall;
+      var room = { id: id++, t: t, x: round2(x), y: round2(y), w: round2(rw), l: round2(rl), floor: s[0], fk: s[1] };
+      if (unit) room.unit = unit;
+      return room;
+    }
+    function addItem(items, t, x, y, r) {
+      items.push({ id: id++, t: t, x: round2(clamp(x, 0.3, w - 0.3)), y: round2(clamp(y, 0.3, l - 0.3)), r: r || 0 });
+    }
+    function furniture(room, items) {
+      var cx = room.x + room.w / 2, cy = room.y + room.l / 2;
+      if (room.t === 'bedroom') { addItem(items, 'bed', cx, cy + 0.3); addItem(items, 'wardrobe', room.x + 0.8, room.y + 0.45); }
+      else if (room.t === 'living') { addItem(items, 'sofa', cx, cy + room.l * 0.22, 180); addItem(items, 'tv', cx, room.y + 0.35); addItem(items, 'coffee', cx, cy); }
+      else if (room.t === 'kitchen') { addItem(items, 'sink', room.x + 0.8, room.y + 0.45); addItem(items, 'stove', room.x + room.w - 0.6, room.y + 0.45); addItem(items, 'fridge', room.x + room.w - 0.55, room.y + room.l - 0.55); }
+      else if (room.t === 'bath') { addItem(items, 'toilet', room.x + 0.45, room.y + 0.55); addItem(items, 'basin', room.x + room.w - 0.5, room.y + 0.45); addItem(items, 'shower', room.x + room.w - 0.6, room.y + room.l - 0.6); }
+      else if (room.t === 'garden') { addItem(items, 'tree', room.x + 1.2, room.y + 1.2); addItem(items, 'bench', cx, cy); addItem(items, 'flower', cx, room.y + room.l - 0.6); addItem(items, 'tree', room.x + room.w - 1.2, room.y + 1.2); }
+    }
+
+    function buildUnit(rooms, items, x0, brother, bathNearHall) {
+      var unit = 'Brother ' + brother, y = by0;
+      [bedD, bedD].forEach(function (d) {
+        var bed = makeRoom('bedroom', x0, y, unitW, d, unit); rooms.push(bed); furniture(bed, items); y = round2(y + d);
+      });
+      /* Kitchen + own washroom side by side; washrooms sit next to the hall. */
+      var bathW = 2.62, kitchenW = round2(unitW - bathW);
+      var kitchen = makeRoom('kitchen', bathNearHall ? x0 : x0 + bathW, y, kitchenW, wetD, unit);
+      var bath = makeRoom('bath', bathNearHall ? x0 + kitchenW : x0, y, bathW, wetD, unit);
+      rooms.push(kitchen, bath); furniture(kitchen, items); furniture(bath, items);
+      var living = makeRoom('living', x0, livingY, unitW, livingD, unit);
+      rooms.push(living); furniture(living, items);
+    }
+
+    function buildFloor(fi) {
+      var rooms = [], items = [], walls = [];
+      buildUnit(rooms, items, bx0, fi * 2 + 1, true);            /* left unit */
+      buildUnit(rooms, items, round2(hallX + hallW), fi * 2 + 2, false); /* right unit */
+      var hall = makeRoom('hall', hallX, by0, hallW, round2(by1 - by0));
+      rooms.push(hall);
+      addItem(items, 'stairs', hallX + hallW / 2, by0 + (by1 - by0) / 2);
+      /* Separate entrance door for each unit, from the central hall into its living room. */
+      addItem(items, 'door', hallX, livingY + 1.2, 90);
+      addItem(items, 'door', hallX + hallW, livingY + 1.2, 90);
+
+      if (fi === 0) {
+        /* Front yard: garden on the left side only, car porch on the right. */
+        var fx0 = 0.15, fx1 = w - 0.15, porchW = 5.2, porchX = round2(fx1 - porchW);
+        var garden = makeRoom('garden', fx0, by1, round2(porchX - fx0 - 0.15), round2(l - by1 - 0.15));
+        rooms.push(garden); furniture(garden, items);
+        rooms.push(makeRoom('hall', porchX, by1, porchW, round2(l - by1 - 0.15))); /* car porch */
+        /* Privacy wall all around; front wall has a main car-gate gap
+           (front-right, in front of the porch) and a separate pedestrian gap. */
+        var carGapW = 3.4, carGapC = porchX + porchW / 2;
+        var pedGapW = 0.9, pedGapC = round2(carGapC - carGapW / 2 - 0.75);
+        function wall(ax, ay, bx, by) {
+          if (Math.hypot(bx - ax, by - ay) >= 0.15)
+            walls.push({ id: id++, a: { x: round2(ax), y: round2(ay) }, b: { x: round2(bx), y: round2(by) }, height: 2.6, thickness: 0.15, colour: '#d9c8a9' });
+        }
+        wall(0, 0, w, 0);            /* back */
+        wall(0, 0, 0, l);            /* left */
+        wall(w, 0, w, l);            /* right */
+        wall(0, l, pedGapC - pedGapW / 2, l);
+        wall(pedGapC + pedGapW / 2, l, carGapC - carGapW / 2, l);
+        wall(carGapC + carGapW / 2, l, w, l);
+        addItem(items, 'door', pedGapC, l - 0.1, 0);  /* pedestrian door */
+      }
+      return { rooms: rooms, items: items, walls: walls };
+    }
+
+    var floors = [];
+    for (var f = 0; f < 3; f++) floors.push(buildFloor(f));
+    return { PL: { w: w, l: l }, plot: plot, floors: floors };
+  }
+
+  var api = { FT: FT, MARLA_SQFT: MARLA_SQFT, PRESETS: PRESETS, areas: areas, presetDims: presetDims, plotPolygon: plotPolygon, generateDesign: generateDesign, generateSixBrothersDesign: generateSixBrothersDesign };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof document === 'undefined') return;
 
@@ -168,7 +263,7 @@
   var card = document.createElement('section');
   card.className = 'card'; card.id = 'preset-card'; card.style.marginBottom = '16px';
   card.innerHTML =
-    '<h2>House design by plot size <span class="ver-badge">v7</span></h2>' +
+    '<h2>House design by plot size <span class="ver-badge">v8</span></h2>' +
     '<p class="hint">Tap a size — design is made and opens in 3D automatically. 1 Marla = 272.25 sq ft, 1 Kanal = 20 Marla (Pakistan standard). DHA plots use 225 sq ft per Marla — change below if needed.</p>' +
     '<div class="row"><label>Marla standard<select id="preset-standard"><option value="pakistan">Pakistan — 272.25 sq ft / Marla</option><option value="dha">DHA — 225 sq ft / Marla</option></select></label>' +
     '<label>Floors<select id="preset-floors"><option value="1">1 floor</option><option value="2">2 floors</option><option value="3" selected>3 floors</option></select></label></div>' +
@@ -212,15 +307,34 @@
       };
       grid.appendChild(b);
     });
+    /* Special preset: fixed 50 x 90 ft, always 3 floors / 6 separate units. */
+    var sb = document.createElement('button');
+    sb.id = 'preset-six-brothers';
+    sb.style.border = '2px solid var(--acc, #2f5bea)';
+    sb.innerHTML = '6 Brothers · 1 Kanal<small>50×90 ft · 3 floors · 6 separate units</small>';
+    sb.onclick = buildSixBrothers;
+    grid.appendChild(sb);
     var c = customMetres(); if (c.w > 0 && c.l > 0) showCalc(c.w, c.l);
+  }
+
+  function buildSixBrothers() {
+    el('preset-standard').value = 'dha';   /* 50 x 90 ft = 1 Kanal DHA */
+    el('preset-floors').value = '3';
+    el('preset-unit').value = 'ft';
+    el('preset-width').value = 50; el('preset-length').value = 90;
+    el('preset-corner').checked = false; el('preset-gate').value = 'front';
+    applyDesign(generateSixBrothersDesign(), '6 Brothers · 1 Kanal (50×90 ft, 6 separate units)');
   }
 
   function build(w, l, label) {
     if (!(w >= 3 && l >= 3 && w <= 120 && l <= 120)) { message('Plot size must be between about 10 ft and 390 ft each side.'); return; }
-    var design = generateDesign({
+    applyDesign(generateDesign({
       w: w, l: l, floors: Number(el('preset-floors').value),
       corner: el('preset-corner').checked, cutCorner: el('preset-cut').value, gateSide: el('preset-gate').value
-    });
+    }), label);
+  }
+
+  function applyDesign(design, label) {
     PL = design.PL; plotVertices = design.plot; floors = design.floors;
     activeFloor = 0; rooms = floors[0].rooms; items = floors[0].items;
     projectType = 'home'; floorHeight = 3; sel = null; mode = null; pending = []; plotSelection = null;
