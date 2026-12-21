@@ -1,5 +1,5 @@
 const CACHE='house-designer-v7';
-const CORE=['./','./index.html','./styles.css?v=7','./app.js?v=7','./geometry.js?v=7','./designer.js?v=7','./pwa.js?v=7','./interior.js?v=7','./presets.js?v=7','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
+const CORE=['./','./index.html','./styles.css?v=7','./app.js?v=7','./geometry.js?v=7','./designer.js?v=7','./pwa.js?v=7','./interior.js?v=7','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 const CDNS=new Set(['https://cdnjs.cloudflare.com','https://cdn.jsdelivr.net','https://fonts.googleapis.com','https://fonts.gstatic.com']);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE).then(()=>self.skipWaiting()))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('house-designer-') && key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
